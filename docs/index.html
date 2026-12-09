@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>東華大學在學與休學人數 BI</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #fffdf8;
+    --ink: #1f2523;
+    --muted: #6b6f68;
+    --line: #e3ddd0;
+    --accent: #2f6f73;
+    --accent-soft: #e3efee;
+    --warn: #9a3d2b;
+    --radius: 14px;
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  header.top { padding: 28px clamp(16px, 4vw, 40px) 12px; }
+  header.top h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: .02em; }
+  header.top p { margin: 4px 0 0; color: var(--muted); }
+  .notice { margin: 12px clamp(16px, 4vw, 40px) 0; padding: 10px 14px; border-radius: 10px;
+            background: #fbe9e4; color: var(--warn); border: 1px solid #efc9bd; }
+  .notice[hidden] { display: none; }
+
+  /* ---------- 篩選列 ---------- */
+  .filters { position: sticky; top: 0; z-index: 20; background: rgba(244, 241, 234, .94);
+             backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+             padding: 12px clamp(16px, 4vw, 40px); display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+  .f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .f > label, .f > .lbl { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .seg { display: inline-flex; background: #ebe6da; border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 7px; font-size: 14px; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); color: var(--accent); font-weight: 600; }
+
+  .ms { position: relative; }
+  .ms > button { min-width: 170px; max-width: 260px; text-align: left; padding: 6px 30px 6px 11px; border: 1px solid var(--line);
+                 border-radius: 9px; background: var(--card); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .ms > button::after { content: "▾"; position: absolute; right: 10px; color: var(--muted); }
+  .ms .panel { position: absolute; top: calc(100% + 6px); left: 0; width: min(360px, 86vw); max-height: 380px; overflow: auto;
+               background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 8px; z-index: 30; }
+  .ms .panel[hidden] { display: none; }
+  .ms .tools { display: flex; gap: 8px; align-items: center; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+  .ms .tools input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+  .ms .tools button { border: 0; background: none; color: var(--accent); font-size: 13px; }
+  .ms .grp { font-size: 12px; color: var(--muted); font-weight: 700; padding: 8px 6px 2px; }
+  .ms label.opt { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+  .ms label.opt:hover { background: var(--accent-soft); }
+  .ms label.opt input { margin-top: 4px; accent-color: var(--accent); }
+  .ms .alias { color: var(--muted); }
+
+  .range { width: 250px; }
+  .range .vals { font-size: 14px; font-weight: 600; color: var(--accent); }
+  .dual { position: relative; height: 26px; }
+  .dual .track, .dual .fill { position: absolute; top: 11px; height: 4px; border-radius: 2px; }
+  .dual .track { left: 0; right: 0; background: #ddd6c6; }
+  .dual .fill { background: var(--accent); }
+  .dual input { position: absolute; inset: 0; width: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; height: 26px; }
+  .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 18px; height: 18px; border-radius: 50%;
+                                      background: var(--card); border: 2px solid var(--accent); cursor: grab; }
+  .dual input::-moz-range-thumb { pointer-events: auto; width: 15px; height: 15px; border-radius: 50%; background: var(--card); border: 2px solid var(--accent); cursor: grab; }
+  .dual input::-moz-range-track { background: none; }
+  .dual input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--accent-soft); }
+
+  /* ---------- 卡片 ---------- */
+  main { padding: 18px clamp(16px, 4vw, 40px) 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 16px 12px; display: flex; flex-direction: column; min-width: 0; }
+  .card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .card h2 { margin: 0; font-size: 17px; }
+  .card .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .card .seg button { font-size: 13px; padding: 4px 10px; }
+  .chartwrap { position: relative; margin-top: 8px; }
+  .chart { width: 100%; height: 360px; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted);
+           background: var(--card); font-size: 14px; }
+  .empty[hidden] { display: none; }
+  .foot { margin: 8px 2px 0; color: var(--muted); font-size: 12.5px; }
+  .foot b { color: var(--ink); font-weight: 600; }
+
+  footer { padding: 18px clamp(16px, 4vw, 40px) 36px; color: var(--muted); font-size: 13px; }
+  footer a { color: var(--accent); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .filters { position: static; }
+    .range { width: 100%; }
+    .f.wide { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>東華大學在學與休學人數</h1>
+  <p>111-1 至 114-1 學期・調整篩選條件，四張圖會一起更新</p>
+</header>
+<div class="notice" id="notice" hidden></div>
+
+<section class="filters" aria-label="篩選條件">
+  <div class="f">
+    <span class="lbl" id="lbl-college">學院</span>
+    <div class="ms" id="ms-college"></div>
+  </div>
+  <div class="f">
+    <span class="lbl" id="lbl-dept">系所</span>
+    <div class="ms" id="ms-dept"></div>
+  </div>
+  <div class="f">
+    <span class="lbl">學位別</span>
+    <div class="seg" id="f-degree" role="group" aria-label="學位別（至少保留一個）"></div>
+  </div>
+  <div class="f">
+    <span class="lbl">性別</span>
+    <div class="seg" id="f-gender" role="group" aria-label="性別"></div>
+  </div>
+  <div class="f range wide">
+    <span class="lbl">學期區間　<span class="vals" id="range-vals"></span></span>
+    <div class="dual">
+      <div class="track"></div><div class="fill" id="range-fill"></div>
+      <input type="range" id="r-from" min="0" step="1" aria-label="起始學期">
+      <input type="range" id="r-to" min="0" step="1" aria-label="結束學期">
+    </div>
+  </div>
+  <div class="f">
+    <span class="lbl">顯示方式</span>
+    <div class="seg" id="f-mode" role="group" aria-label="顯示方式"></div>
+  </div>
+  <div class="f">
+    <span class="lbl">休學人數指標</span>
+    <div class="seg" id="f-metric" role="group" aria-label="休學人數指標"></div>
+  </div>
+</section>
+
+<main>
+  <article class="card" id="card1">
+    <header>
+      <div><h2>學生人數消長</h2><p class="sub">各學期在學人數</p></div>
+      <div class="seg" data-switch="c1"></div>
+    </header>
+    <div class="chartwrap"><div class="chart" id="c1"></div><div class="empty" hidden>篩選結果沒有在學人數資料</div></div>
+  </article>
+
+  <article class="card" id="card2">
+    <header>
+      <div><h2>休學人數消長</h2><p class="sub" id="c2-sub"></p></div>
+      <div class="seg" data-switch="c2"></div>
+    </header>
+    <div class="chartwrap"><div class="chart" id="c2"></div><div class="empty" hidden>篩選結果沒有休學資料</div></div>
+  </article>
+
+  <article class="card" id="card3">
+    <header>
+      <div><h2>休學原因分佈</h2><p class="sub" id="c3-sub"></p></div>
+      <div class="seg" data-switch="c3"></div>
+    </header>
+    <div class="chartwrap"><div class="chart" id="c3"></div><div class="empty" hidden>篩選結果沒有休學資料</div></div>
+    <p class="foot" id="c3-rest"></p>
+  </article>
+
+  <article class="card" id="card4">
+    <header>
+      <div><h2>各系休學比例</h2><p class="sub">依系所，由高到低</p></div>
+      <div class="seg" data-switch="c4"></div>
+    </header>
+    <div class="chartwrap"><div class="chart" id="c4"></div><div class="empty" hidden>篩選結果沒有可計算比例的系所</div></div>
+    <p class="foot"><b>休學比例</b> = 所選學期區間的「學期間休學人數」加總 ÷ 同區間的「在學人數」加總。不受「顯示方式」與「休學人數指標」影響；只列出在學人數大於 0 的系所。</p>
+  </article>
+</main>
+
+<footer>
+  資料來源：國立東華大學在學人數統計表、休學人數統計表（111-1 至 114-1）。
+  原始資料與整理後的 CSV 可在 <a href="https://github.com/411332018-png/ndhu-bi" target="_blank" rel="noopener">GitHub repo</a> 下載。
+</footer>
+
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  const notice = document.getElementById("notice");
+  function warn(msg) { notice.textContent = msg; notice.hidden = false; }
+
+  if (!window.BI_DATA) { warn("找不到資料檔 data.js，請確認它和 index.html 放在同一個資料夾，或先執行 uv run work/build_data.py。"); return; }
+  if (!window.echarts) { warn("圖表元件（ECharts）載入失敗，請確認網路連線後重新整理頁面。"); return; }
+
+  const D = window.BI_DATA, dims = D.dims;
+  const SEM = dims.semester, NSEM = SEM.length;
+  const PALETTE = ["#2f6f73", "#d1863b", "#5b6fb3", "#b5475a", "#7a9a3a", "#8b5fa8", "#3d8fc4", "#a0794f", "#4b9e8e", "#c96e9a", "#6d7f2f", "#cf6a4c"];
+  const fmt = n => Math.round(n).toLocaleString("zh-Hant");
+  const pct = r => (r * 100).toFixed(2) + "%";
+
+  // 系所資訊：學院、舊名
+  const deptInfo = new Map(D.depts.map(d => [d.dept, d]));
+  const deptLabel = d => {
+    const a = (deptInfo.get(d) || {}).aliases || [];
+    return a.length ? `${d}（舊名：${a.join("、")}）` : d;
+  };
+  const deptCollege = d => (deptInfo.get(d) || {}).college;
+
+  // ---------- 狀態 ----------
+  const S = {
+    colleges: new Set(), depts: new Set(),
+    degrees: new Set(dims.degree), gender: "全部",
+    from: 0, to: NSEM - 1,
+    mode: "total", metric: "new",
+    types: { c1: "line", c2: "line", c3: "pie", c4: "bar" },
+  };
+
+  // ---------- 小元件 ----------
+  function seg(el, items, isOn, onClick) {
+    el.innerHTML = "";
+    items.forEach(([val, text]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = text; b.dataset.val = val;
+      b.addEventListener("click", () => { onClick(val); refreshSeg(); });
+      el.appendChild(b);
+    });
+    function refreshSeg() { el.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", isOn(b.dataset.val))); }
+    refreshSeg();
+  }
+
+  function multiSelect(root, { labelledby, placeholder, unit, options, selected, onChange, searchable }) {
+    root.innerHTML = "";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-labelledby", labelledby);
+    const panel = document.createElement("div");
+    panel.className = "panel"; panel.hidden = true;
+    root.append(btn, panel);
+
+    function summary() {
+      const opts = options();
+      const n = [...selected].length;
+      btn.textContent = n === 0 ? placeholder : n === 1 ? [...selected][0] : `已選 ${n} 個${unit}`;
+      btn.title = n ? [...selected].join("、") : placeholder;
+      return opts;
+    }
+    function render() {
+      const opts = summary();
+      panel.innerHTML = "";
+      const tools = document.createElement("div"); tools.className = "tools";
+      let q = null;
+      if (searchable) { q = document.createElement("input"); q.type = "search"; q.placeholder = "搜尋（含舊名）"; tools.appendChild(q); }
+      else { const s = document.createElement("span"); s.style.flex = "1"; s.style.fontSize = "12px"; s.style.color = "var(--muted)"; s.textContent = "沒選視為全部"; tools.appendChild(s); }
+      const clr = document.createElement("button"); clr.type = "button"; clr.textContent = "清除";
+      clr.addEventListener("click", () => { selected.clear(); render(); onChange(); });
+      tools.appendChild(clr);
+      panel.appendChild(tools);
+      const list = document.createElement("div"); panel.appendChild(list);
+      function drawList() {
+        list.innerHTML = "";
+        const term = q ? q.value.trim() : "";
+        let lastGroup = null;
+        opts.forEach(o => {
+          if (term && !o.search.includes(term)) return;
+          if (o.group && o.group !== lastGroup) {
+            const g = document.createElement("div"); g.className = "grp"; g.textContent = o.group; list.appendChild(g); lastGroup = o.group;
+          }
+          const lab = document.createElement("label"); lab.className = "opt";
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = selected.has(o.value);
+          cb.addEventListener("change", () => { cb.checked ? selected.add(o.value) : selected.delete(o.value); summary(); onChange(); });
+          const span = document.createElement("span");
+          span.textContent = o.value;
+          if (o.alias) { const a = document.createElement("span"); a.className = "alias"; a.textContent = o.alias; span.appendChild(a); }
+          lab.append(cb, span); list.appendChild(lab);
+        });
+        if (!list.children.length) { const e = document.createElement("div"); e.className = "grp"; e.textContent = "沒有符合的項目"; list.appendChild(e); }
+      }
+      if (q) q.addEventListener("input", drawList);
+      drawList();
+    }
+    function close() { panel.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      const open = panel.hidden;
+      document.querySelectorAll(".ms .panel").forEach(p => { p.hidden = true; });
+      if (open) { render(); panel.hidden = false; btn.setAttribute("aria-expanded", "true"); const i = panel.querySelector("input[type=search]"); if (i) i.focus(); }
+    });
+    panel.addEventListener("click", e => e.stopPropagation());
+    document.addEventListener("click", close);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    summary();
+    return { refresh: summary };
+  }
+
+  // ---------- 篩選列 ----------
+  const collegeMS = multiSelect(document.getElementById("ms-college"), {
+    labelledby: "lbl-college", placeholder: "全部學院", unit: "學院", selected: S.colleges,
+    options: () => dims.college.map(c => ({ value: c, search: c })),
+    onChange: () => {
+      // 學院改了：移除不在已選學院底下的系所
+      if (S.colleges.size) [...S.depts].forEach(d => { if (!S.colleges.has(deptCollege(d))) S.depts.delete(d); });
+      deptMS.refresh(); update();
+    },
+  });
+  const deptMS = multiSelect(document.getElementById("ms-dept"), {
+    labelledby: "lbl-dept", placeholder: "全部系所", unit: "系所", selected: S.depts, searchable: true,
+    options: () => {
+      const cols = S.colleges.size ? dims.college.filter(c => S.colleges.has(c)) : dims.college;
+      return cols.flatMap(c => D.depts.filter(d => d.college === c).map(d => ({
+        value: d.dept, group: c,
+        alias: d.aliases.length ? `（舊名：${d.aliases.join("、")}）` : "",
+        search: [d.dept, ...d.aliases].join(" "),
+      })));
+    },
+    onChange: () => update(),
+  });
+
+  seg(document.getElementById("f-degree"), dims.degree.map(d => [d, d]), v => S.degrees.has(v), v => {
+    if (S.degrees.has(v)) { if (S.degrees.size > 1) S.degrees.delete(v); } else S.degrees.add(v);
+    update();
+  });
+  seg(document.getElementById("f-gender"), [["全部", "全部"], ...dims.gender.map(g => [g, g])], v => S.gender === v, v => { S.gender = v; update(); });
+  seg(document.getElementById("f-mode"), [["total", "合計"], ["split", "分開比較"]], v => S.mode === v, v => { S.mode = v; update(); });
+  seg(document.getElementById("f-metric"), [["new", "學期間休學"], ["end", "學期底休學狀態"]], v => S.metric === v, v => { S.metric = v; update(); });
+
+  const rFrom = document.getElementById("r-from"), rTo = document.getElementById("r-to");
+  [rFrom, rTo].forEach(r => { r.max = NSEM - 1; });
+  rFrom.value = S.from; rTo.value = S.to;
+  function onRange(e) {
+    let a = +rFrom.value, b = +rTo.value;
+    if (a > b) { if (e.target === rFrom) a = b; else b = a; rFrom.value = a; rTo.value = b; }
+    S.from = a; S.to = b; drawRange(); update();
+  }
+  function drawRange() {
+    const w = NSEM - 1 || 1;
+    const fill = document.getElementById("range-fill");
+    fill.style.left = (S.from / w * 100) + "%"; fill.style.right = (100 - S.to / w * 100) + "%";
+    document.getElementById("range-vals").textContent = S.from === S.to ? SEM[S.from] : `${SEM[S.from]} – ${SEM[S.to]}`;
+    // 兩個把手重疊時，讓可以往外拖的那個在上面
+    rFrom.style.zIndex = S.from === NSEM - 1 ? 3 : 1;
+  }
+  rFrom.addEventListener("input", onRange); rTo.addEventListener("input", onRange);
+  drawRange();
+
+  // ---------- 篩選資料 ----------
+  const ci = Object.fromEntries(Object.keys(dims).map(k => [k, dims[k]]));
+  function rowPass(r) {
+    const [s, c, d, g, x] = r;
+    if (s < S.from || s > S.to) return false;
+    if (!S.degrees.has(ci.degree[g])) return false;
+    if (S.gender !== "全部" && ci.gender[x] !== S.gender) return false;
+    if (S.colleges.size && !S.colleges.has(ci.college[c])) return false;
+    if (S.depts.size && !S.depts.has(ci.dept[d])) return false;
+    return true;
+  }
+  // 分開比較時的分組
+  function groupOf(r) {
+    if (S.depts.size) return ci.dept[r[2]];
+    return ci.college[r[1]];
+  }
+  function groupList() {
+    if (S.depts.size) return D.depts.map(d => d.dept).filter(d => S.depts.has(d));
+    if (S.colleges.size) return dims.college.filter(c => S.colleges.has(c));
+    return dims.college;
+  }
+
+  // ---------- 圖表 ----------
+  const charts = {};
+  ["c1", "c2", "c3", "c4"].forEach(id => { charts[id] = echarts.init(document.getElementById(id), null, { renderer: "canvas" }); });
+  const UT = { enabled: true, divideShape: "clone" };
+  const baseText = { fontFamily: getComputedStyle(document.documentElement).fontFamily, color: "#1f2523" };
+  const REPLACE = { replaceMerge: ["series", "xAxis", "yAxis", "grid", "legend"] };
+  function setEmpty(id, empty) { document.getElementById(id).nextElementSibling.hidden = !empty; }
+
+  // 依卡片切換鈕
+  const SWITCH = {
+    c1: [["line", "折線"], ["bar", "長條"]],
+    c2: [["line", "折線"], ["bar", "長條"]],
+    c3: [["pie", "圓餅"], ["bar", "長條"]],
+    c4: [["bar", "長條"], ["scatter", "散佈"]],
+  };
+  document.querySelectorAll("[data-switch]").forEach(el => {
+    const id = el.dataset.switch;
+    seg(el, SWITCH[id], v => S.types[id] === v, v => { if (S.types[id] !== v) { S.types[id] = v; DRAW[id](); } });
+  });
+
+  function trendOption(id, series, unitName) {
+    const type = S.types[id];
+    const multi = series.length > 1;
+    return {
+      textStyle: baseText, color: PALETTE,
+      animationDurationUpdate: 600,
+      tooltip: { trigger: "axis", valueFormatter: v => fmt(v) + " 人", confine: true },
+      legend: multi ? [{ id: "lg", type: "scroll", top: 0, textStyle: { fontSize: 12 } }] : [],
+      grid: [{ id: "g", left: 8, right: 16, top: multi ? 40 : 16, bottom: 8, containLabel: true }],
+      xAxis: [{ id: "x", type: "category", data: SEM.slice(S.from, S.to + 1), boundaryGap: type === "bar", axisTick: { alignWithLabel: true } }],
+      yAxis: [{ id: "y", type: "value", splitLine: { lineStyle: { color: "#ece7dc" } } }],
+      series: series.map(s => ({
+        id: "s-" + s.name, name: s.name, type,
+        data: s.data,
+        smooth: type === "line" ? 0.2 : undefined,
+        symbolSize: 7, lineStyle: { width: 2.5 },
+        barMaxWidth: 36,
+        emphasis: { focus: "series" },
+        universalTransition: UT,
+      })),
+    };
+  }
+
+  function trendSeries(rows, valIdx, totalName) {
+    const n = S.to - S.from + 1;
+    let matched = 0;
+    if (S.mode === "total") {
+      const data = new Array(n).fill(0);
+      rows.forEach(r => { if (rowPass(r)) { matched++; data[r[0] - S.from] += r[valIdx]; } });
+      return { matched, series: [{ name: totalName, data }] };
+    }
+    const groups = groupList(), m = new Map(groups.map(g => [g, new Array(n).fill(0)]));
+    rows.forEach(r => {
+      if (!rowPass(r)) return;
+      const arr = m.get(groupOf(r)); if (!arr) return;
+      matched++; arr[r[0] - S.from] += r[valIdx];
+    });
+    return { matched, series: groups.map(g => ({ name: g, data: m.get(g) })) };
+  }
+
+  const DRAW = {
+    c1() {
+      const { matched, series } = trendSeries(D.enrollment.rows, 5, "在學人數");
+      setEmpty("c1", matched === 0);
+      charts.c1.setOption(trendOption("c1", series, "人"), REPLACE);
+    },
+    c2() {
+      const vi = S.metric === "new" ? 6 : 7;
+      document.getElementById("c2-sub").textContent = S.metric === "new" ? "各學期「學期間休學」人數" : "各學期「學期底休學狀態」人數";
+      const { series } = trendSeries(D.leave.rows, vi, "休學人數");
+      const total = series.reduce((a, s) => a + s.data.reduce((x, y) => x + y, 0), 0);
+      setEmpty("c2", total === 0);
+      charts.c2.setOption(trendOption("c2", series, "人"), REPLACE);
+    },
+    c3() {
+      const vi = S.metric === "new" ? 6 : 7;
+      document.getElementById("c3-sub").textContent = (S.metric === "new" ? "學期間休學" : "學期底休學狀態") + "・所選區間合計";
+      const sums = new Array(dims.reason.length).fill(0);
+      D.leave.rows.forEach(r => { if (rowPass(r)) sums[r[5]] += r[vi]; });
+      const items = dims.reason.map((name, i) => ({ name, value: sums[i] })).filter(o => o.value > 0).sort((a, b) => b.value - a.value);
+      const total = items.reduce((a, o) => a + o.value, 0);
+      const top = items.slice(0, 6), rest = items.slice(6);
+      const data = top.slice();
+      if (rest.length) data.push({ name: "其餘原因", value: rest.reduce((a, o) => a + o.value, 0), itemStyle: { color: "#b9b2a3" } });
+      setEmpty("c3", total === 0);
+      document.getElementById("c3-rest").textContent = rest.length
+        ? "其餘原因：" + rest.map(o => `${o.name} ${fmt(o.value)} 人`).join("、")
+        : "";
+      const type = S.types.c3;
+      const common = { textStyle: baseText, color: PALETTE, animationDurationUpdate: 700 };
+      if (type === "pie") {
+        charts.c3.setOption({
+          ...common,
+          tooltip: { trigger: "item", formatter: p => `${p.name}<br>${fmt(p.value)} 人（${p.percent}%）`, confine: true },
+          legend: [], grid: [], xAxis: [], yAxis: [],
+          series: [{
+            id: "reason", type: "pie", radius: ["38%", "68%"], center: ["50%", "52%"],
+            data, itemStyle: { borderColor: "#fffdf8", borderWidth: 2 },
+            label: { formatter: "{b}\n{d}%", fontSize: 12 },
+            universalTransition: UT,
+          }],
+        }, REPLACE);
+      } else {
+        charts.c3.setOption({
+          ...common,
+          tooltip: { trigger: "item", formatter: p => `${p.name}<br>${fmt(p.value)} 人（${total ? (p.value / total * 100).toFixed(1) : 0}%）`, confine: true },
+          legend: [],
+          grid: [{ id: "g", left: 8, right: 40, top: 12, bottom: 8, containLabel: true }],
+          xAxis: [{ id: "x-c3bar", type: "value", splitLine: { lineStyle: { color: "#ece7dc" } } }],
+          yAxis: [{ id: "y-c3bar", type: "category", inverse: true, data: data.map(o => o.name) }],
+          series: [{
+            id: "reason", type: "bar", data: data.map((o, i) => ({ ...o, itemStyle: o.itemStyle || { color: PALETTE[i % PALETTE.length] } })),
+            barMaxWidth: 26, label: { show: true, position: "right", formatter: p => fmt(p.value) },
+            universalTransition: UT,
+          }],
+        }, REPLACE);
+      }
+    },
+    c4() {
+      const enr = new Map(), lev = new Map();
+      D.enrollment.rows.forEach(r => { if (rowPass(r)) { const d = ci.dept[r[2]]; enr.set(d, (enr.get(d) || 0) + r[5]); } });
+      D.leave.rows.forEach(r => { if (rowPass(r)) { const d = ci.dept[r[2]]; lev.set(d, (lev.get(d) || 0) + r[6]); } });
+      const items = [...enr.entries()].filter(([, e]) => e > 0)
+        .map(([dept, e]) => ({ dept, enroll: e, leave: lev.get(dept) || 0, rate: (lev.get(dept) || 0) / e }))
+        .sort((a, b) => b.rate - a.rate);
+      setEmpty("c4", items.length === 0);
+      const type = S.types.c4;
+      const el = document.getElementById("c4");
+      const h = type === "bar" ? Math.max(360, items.length * 22 + 40) : 420;
+      if (el.style.height !== h + "px") { el.style.height = h + "px"; charts.c4.resize(); }
+      const tip = p => {
+        const o = items.find(i => i.dept === p.name) || {};
+        return `<b>${deptLabel(p.name)}</b><br>休學比例 ${pct(o.rate || 0)}<br>學期間休學 ${fmt(o.leave || 0)} 人 ÷ 在學 ${fmt(o.enroll || 0)} 人`;
+      };
+      const common = { textStyle: baseText, animationDurationUpdate: 700, legend: [], tooltip: { trigger: "item", formatter: tip, confine: true } };
+      if (type === "bar") {
+        charts.c4.setOption({
+          ...common,
+          grid: [{ id: "g", left: 8, right: 56, top: 8, bottom: 8, containLabel: true }],
+          xAxis: [{ id: "x-c4bar", type: "value", axisLabel: { formatter: v => (v * 100).toFixed(1) + "%" }, splitLine: { lineStyle: { color: "#ece7dc" } } }],
+          yAxis: [{ id: "y-c4bar", type: "category", inverse: true, data: items.map(o => o.dept), axisLabel: { fontSize: 12, width: 170, overflow: "truncate" } }],
+          series: [{
+            id: "rate", type: "bar", barMaxWidth: 16,
+            data: items.map(o => ({ name: o.dept, value: o.rate })),
+            itemStyle: { color: "#2f6f73", borderRadius: [0, 3, 3, 0] },
+            label: { show: true, position: "right", fontSize: 11, color: "#6b6f68", formatter: p => pct(p.value) },
+            universalTransition: UT,
+          }],
+        }, REPLACE);
+      } else {
+        const maxLeave = Math.max(1, ...items.map(o => o.leave));
+        charts.c4.setOption({
+          ...common,
+          grid: [{ id: "g", left: 12, right: 28, top: 28, bottom: 28, containLabel: true }],
+          xAxis: [{ id: "x-c4sc", type: "value", name: "在學人數", axisLabel: { formatter: v => fmt(v) }, nameLocation: "middle", nameGap: 28, scale: true, splitLine: { lineStyle: { color: "#ece7dc" } } }],
+          yAxis: [{ id: "y-c4sc", type: "value", name: "休學比例", axisLabel: { formatter: v => (v * 100).toFixed(1) + "%" }, splitLine: { lineStyle: { color: "#ece7dc" } } }],
+          series: [{
+            id: "rate", type: "scatter",
+            data: items.map(o => ({ name: o.dept, value: [o.enroll, o.rate, o.leave] })),
+            symbolSize: v => 6 + 34 * Math.sqrt(v[2] / maxLeave),
+            itemStyle: { color: "rgba(47,111,115,.55)", borderColor: "#2f6f73", borderWidth: 1 },
+            emphasis: { label: { show: true, formatter: p => p.name, position: "top", fontSize: 12 } },
+            universalTransition: UT,
+          }],
+        }, REPLACE);
+      }
+    },
+  };
+
+  function update() { DRAW.c1(); DRAW.c2(); DRAW.c3(); DRAW.c4(); }
+  update();
+  window.addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
+})();
+</script>
+</body>
+</html>
